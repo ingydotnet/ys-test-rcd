@@ -42,7 +42,7 @@ run() (
   local binary engine name output_dir prune
   local baseline_rc baseline_time
   local -a dialects=()
-  local -A errors=() outputs=() statuses=() times=()
+  local -A compile_times=() errors=() outputs=() sizes=() statuses=() times=()
 
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT
@@ -72,10 +72,13 @@ run() (
     esac
     if "$enabled"; then
       dialects+=("$cc")
+      compile_times[$cc]=''
       outputs[$cc]=$work/$cc.out
       errors[$cc]=$work/$cc.err
+      sizes[$cc]=''
       if compile "$cc" "$prog" "$work/$cc.clj" \
           "$work/$cc.err" "$work/$cc.time"; then
+        compile_times[$cc]=$(<"$work/$cc.time")
         if execute "$work/$cc.out" "$work/$cc.err" "$work/$cc.time" \
             "$cmd" "$work/$cc.clj"; then
           rc=0
@@ -95,6 +98,7 @@ run() (
           *) status=error ;;
         esac
       else
+        compile_times[$cc]=$(<"$work/$cc.time")
         elapsed=''
         status=error
       fi
@@ -122,11 +126,16 @@ run() (
     esac
     if "$enabled"; then
       dialects+=("$cc")
+      compile_times[$cc]=''
       outputs[$cc]=$work/$cc.out
       errors[$cc]=$work/$cc.err
+      sizes[$cc]=''
       binary=$output_dir/$name
       if compile-native "$engine" "$prune" "$prog" "$binary" \
           "$work/$cc.err" "$work/$cc.time"; then
+        compile_times[$cc]=$(<"$work/$cc.time")
+        sizes[$cc]=$(awk -v bytes="$(wc -c <"$binary")" \
+          'BEGIN {printf "%.2f", bytes / 1000000}')
         if execute "$work/$cc.out" "$work/$cc.err" "$work/$cc.time" \
             "./$binary"; then
           rc=0
@@ -146,6 +155,7 @@ run() (
           *) status=error ;;
         esac
       else
+        compile_times[$cc]=$(<"$work/$cc.time")
         elapsed=''
         status=error
       fi
@@ -154,11 +164,18 @@ run() (
     fi
   done
 
-  printf '%-7s %-10s %s\n' dialect result time
-  report ys "${statuses[ys]}" "${times[ys]}"
-  for cc in "${dialects[@]}"; do
-    report "$cc" "${statuses[$cc]}" "${times[$cc]}"
-  done
+  if ((${#dialects[@]})); then
+    printf '%-7s %-10s %-10s %-10s %s\n' \
+      dialect result runtime compile MB
+    report ys "${statuses[ys]}" "${times[ys]}" '' ''
+    for cc in "${dialects[@]}"; do
+      report "$cc" "${statuses[$cc]}" "${times[$cc]}" \
+        "${compile_times[$cc]}" "${sizes[$cc]}"
+    done
+  else
+    printf '%-7s %-10s %s\n' dialect result time
+    report ys "${statuses[ys]}" "${times[ys]}"
+  fi
 
   if $show; then
     show-output ys "${statuses[ys]}" "${outputs[ys]}" "${errors[ys]}"
@@ -203,12 +220,22 @@ compile-native() {
 }
 
 report() {
-  local cc=$1 status=$2 elapsed=$3 display=''
+  local cc=$1 status=$2 elapsed=$3
+  local compile_elapsed=${4-} size=${5-}
+  local compile_display='' runtime_display=''
 
   if [[ -n $elapsed ]]; then
-    display=${elapsed}s
+    runtime_display=${elapsed}s
   fi
-  printf '%-7s %-10s %s\n' "$cc" "$status" "$display"
+  if [[ -n $compile_elapsed ]]; then
+    compile_display=${compile_elapsed}s
+  fi
+  if (($# >= 5)); then
+    printf '%-7s %-10s %-10s %-10s %s\n' \
+      "$cc" "$status" "$runtime_display" "$compile_display" "$size"
+  else
+    printf '%-7s %-10s %s\n' "$cc" "$status" "$runtime_display"
+  fi
 }
 
 show-output() {

@@ -44,12 +44,15 @@ that the runner excludes.
 - `--show` displays captured baseline and relevant dialect output.
 - `--shuffle` randomizes example order; otherwise tasks are sorted.
 
-Each comparison reports `same`, `different`, `timed out`, or `error`, followed
-by the dialect's elapsed execution time. Compilation time is excluded; if
-compilation fails, the time column is blank because the dialect never ran.
-Output equality is based on the lines captured within the `head` limit. Broad
-runs hide captured output and error details by default. Use `show=1` to display
-the YAMLScript baseline followed by output from dialects that differ or error.
+Each comparison reports `same`, `different`, `timed out`, or `error`. A
+baseline-only report shows elapsed time. When any comparison strategy is
+selected, the report separates `runtime` from `compile`; Gloat strategies also
+show binary size in decimal `MB`, rounded to two places. Interpreted strategies
+leave `MB` blank. If compilation fails, `runtime` is blank because the dialect
+never ran, while the failed compilation duration remains visible. Output
+equality is based on the lines captured within the `head` limit. Broad runs
+hide captured output and error details by default. Use `show=1` to display the
+YAMLScript baseline followed by output from dialects that differ or error.
 Selecting `prog=NAME` enables this detailed output automatically.
 
 The `make run` target accepts comparison switches as `bb=1`, `glj=1`,
