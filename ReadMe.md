@@ -3,7 +3,8 @@
 `ys-test-rcd` runs YAMLScript examples from the
 [Rosetta Code Data](https://github.com/acmeism/RosettaCodeData) corpus. It can
 execute each example directly with YAMLScript or translate it to Clojure and
-run it with Babashka, Glojure, or Jolt.
+run it with Babashka, Glojure, or Jolt. It can also use Gloat to compile native
+executables backed by Glojure or lower-vm.
 
 ## Quick Start
 
@@ -19,16 +20,23 @@ Compare multiple runtimes:
 make run bb=1 glj=1 jolt=1 count=10
 ```
 
+Compile and compare all Gloat variants for one program:
+
+```sh
+make run glo=1 lgvm=1 lglvm=1 prog=yellowstone-sequence.ys
+```
+
 The first run calls `make deps`. This downloads a shallow copy of the Rosetta
 Code corpus into `rcd/` and installs versioned local copies of YAMLScript,
-Babashka, Glojure, and Jolt under `.cache/local/`. These files and other test
-outputs are ignored by Git. The tracked `skip` file lists corpus programs that
-the runner excludes.
+Babashka, Glojure, Jolt, and Gloat under `.cache/local/`. These files and other
+test outputs are ignored by Git. The tracked `skip` file lists corpus programs
+that the runner excludes.
 
 ## Options
 
 - YAMLScript always runs first and provides the baseline output.
 - `--bb`, `--glj`, and `--jolt` select comparison dialects.
+- `--glo`, `--lgvm`, and `--lglvm` select Gloat native comparison modes.
 - `--count=N` limits the number of examples (default: `999999`).
 - `--timeout=N` limits each run to N seconds (default: `5`).
 - `--head=N` limits captured output to N lines (default: `50`).
@@ -41,10 +49,12 @@ captured within the `head` limit. For each task, the complete report appears
 first, followed by the YAMLScript baseline output. Dialect output is shown only
 when it differs from the baseline or the dialect errors.
 
-The `make run` target accepts comparison switches as `bb=1`, `glj=1`, and
-`jolt=1`. Use `count=N`, `timeout=N`, and `head=N` for numeric limits, and
-`prog=NAME` to select an exact filename. Set `shuffle=1` to randomize task
-order. For example:
+The `make run` target accepts comparison switches as `bb=1`, `glj=1`,
+`jolt=1`, `glo=1`, `lgvm=1`, and `lglvm=1`. The `glo` name distinguishes a
+Gloat `-Eglj` binary from interpreted `glj=1`. Native outputs are written to
+`glj/NAME`, `lgvm/NAME`, and `lglvm/NAME`. Use `count=N`, `timeout=N`, and
+`head=N` for numeric limits, and `prog=NAME` to select an exact filename. Set
+`shuffle=1` to randomize task order. For example:
 
 ```sh
 make run bb=1 count=10 shuffle=1 timeout=10
