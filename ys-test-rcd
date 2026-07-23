@@ -28,6 +28,7 @@ main() (
   ((${#progs[@]})) || die "No YAMLScript program matched '$program'"
   for prog in "${progs[@]}"; do
     grep -qF "${prog#rcd/Task/}" skip && continue
+    echo
     line
     echo "$i) https://github.com/acmeism/rosettacodedata/blob/main/${prog#rcd/}"
     line
