@@ -20,10 +20,10 @@ Compare multiple runtimes:
 make run bb=1 glj=1 jolt=1 count=10
 ```
 
-Compile and compare all Gloat variants for one program:
+Compile and compare Gloat variants for one program:
 
 ```sh
-make run glo=1 lgvm=1 lglvm=1 prog=yellowstone-sequence.ys
+make run glo=1 glop=1 lgvm=1 lglvm=1 prog=yellowstone-sequence.ys
 ```
 
 The first run calls `make deps`. This downloads a shallow copy of the Rosetta
@@ -36,7 +36,7 @@ that the runner excludes.
 
 - YAMLScript always runs first and provides the baseline output.
 - `--bb`, `--glj`, and `--jolt` select comparison dialects.
-- `--glo`, `--lgvm`, and `--lglvm` select Gloat native comparison modes.
+- `--glo`, `--glop`, `--lgvm`, and `--lglvm` select Gloat native modes.
 - `--count=N` limits the number of examples (default: `999999`).
 - `--timeout=N` limits each run to N seconds (default: `5`).
 - `--head=N` limits captured output to N lines (default: `50`).
@@ -53,12 +53,12 @@ the YAMLScript baseline followed by output from dialects that differ or error.
 Selecting `prog=NAME` enables this detailed output automatically.
 
 The `make run` target accepts comparison switches as `bb=1`, `glj=1`,
-`jolt=1`, `glo=1`, `lgvm=1`, and `lglvm=1`. The `glo` name distinguishes a
-Gloat `-Eglj` binary from interpreted `glj=1`. Native outputs are written to
-`glj/NAME`, `lgvm/NAME`, and `lglvm/NAME`. Use `count=N`, `timeout=N`, and
-`head=N` for numeric limits, and `prog=NAME` to select an exact filename. Set
-`show=1` to display captured output and `shuffle=1` to randomize task order.
-For example:
+`jolt=1`, `glo=1`, `glop=1`, `lgvm=1`, and `lglvm=1`. The `glo` name selects
+a Gloat `-Eglj` binary, while `glop` adds `-Xprune`; interpreted Glojure remains
+`glj=1`. Native outputs are written to `glj/NAME`, `glop/NAME`, `lgvm/NAME`,
+and `lglvm/NAME`. Use `count=N`, `timeout=N`, and `head=N` for numeric limits,
+and `prog=NAME` to select an exact filename. Set `show=1` to display captured
+output and `shuffle=1` to randomize task order. For example:
 
 ```sh
 # Report only; hide captured output and errors

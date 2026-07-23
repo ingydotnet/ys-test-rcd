@@ -16,7 +16,7 @@ MAKES-CLEAN := $(wildcard $(filter-out rcd/,$(shell cat .gitignore)))
 MAKES-REALCLEAN := rcd
 
 RUN-OPTS := $(strip \
-  $(foreach name,bb glj jolt glo lgvm lglvm,$(if $(filter 1,$($(name))),--$(name))) \
+  $(foreach name,bb glj jolt glo glop lgvm lglvm,$(if $(filter 1,$($(name))),--$(name))) \
   $(foreach name,count timeout head,$(if $($(name)),--$(name)=$($(name)))) \
   $(if $(prog),--prog=$(prog)) \
   $(if $(filter 1,$(show)),--show) \

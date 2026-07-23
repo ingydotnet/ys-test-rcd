@@ -13,6 +13,7 @@ run_bb=false
 run_glj=false
 run_jolt=false
 run_glo=false
+run_glop=false
 run_lgvm=false
 run_lglvm=false
 show=false
@@ -38,7 +39,7 @@ main() (
 
 run() (
   local prog=$1 cc cmd enabled rc elapsed status work
-  local binary engine name
+  local binary engine name output_dir prune
   local baseline_rc baseline_time
   local -a dialects=()
   local -A errors=() outputs=() statuses=() times=()
@@ -104,18 +105,27 @@ run() (
 
   name=${prog##*/}
   name=${name%.ys}
-  for cc in glo lgvm lglvm; do
+  for cc in glo glop lgvm lglvm; do
     case $cc in
-      glo) enabled=$run_glo; engine=glj ;;
-      lgvm) enabled=$run_lgvm; engine=lgvm ;;
-      lglvm) enabled=$run_lglvm; engine=lglvm ;;
+      glo)
+        enabled=$run_glo; engine=glj; output_dir=glj; prune=false
+        ;;
+      glop)
+        enabled=$run_glop; engine=glj; output_dir=glop; prune=true
+        ;;
+      lgvm)
+        enabled=$run_lgvm; engine=lgvm; output_dir=lgvm; prune=false
+        ;;
+      lglvm)
+        enabled=$run_lglvm; engine=lglvm; output_dir=lglvm; prune=false
+        ;;
     esac
     if "$enabled"; then
       dialects+=("$cc")
       outputs[$cc]=$work/$cc.out
       errors[$cc]=$work/$cc.err
-      binary=$engine/$name
-      if compile-native "$engine" "$prog" "$binary" \
+      binary=$output_dir/$name
+      if compile-native "$engine" "$prune" "$prog" "$binary" \
           "$work/$cc.err" "$work/$cc.time"; then
         if execute "$work/$cc.out" "$work/$cc.err" "$work/$cc.time" \
             "./$binary"; then
@@ -180,11 +190,15 @@ compile() {
 }
 
 compile-native() {
-  local engine=$1 prog=$2 output=$3 error=$4 timing=$5
+  local engine=$1 prune=$2 prog=$3 output=$4 error=$5 timing=$6
   local TIMEFORMAT='%3R'
+  local -a opts=(-fq "-E$engine")
 
   mkdir -p -- "${output%/*}"
-  { time "$gloat" -fq "-E$engine" "$prog" -o "$output" \
+  if $prune; then
+    opts+=(-Xprune)
+  fi
+  { time "$gloat" "${opts[@]}" "$prog" -o "$output" \
       >"$error" 2>&1; } 2>"$timing"
 }
 
@@ -238,7 +252,7 @@ setup() {
   eval "$(make --no-print-directory --silent deps-env)"
 
   show-version ys "$ys"
-  for cc in bb glj jolt glo lgvm lglvm; do
+  for cc in bb glj jolt glo glop lgvm lglvm; do
     declare -g "run_$cc=false"
     if [[ $* == *--$cc* ]]; then
       declare -g "run_$cc=true"
