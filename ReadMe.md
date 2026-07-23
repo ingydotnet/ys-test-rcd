@@ -32,6 +32,10 @@ Babashka, Glojure, Jolt, and Gloat under `.cache/local/`. These files and other
 test outputs are ignored by Git. The tracked `skip` file lists corpus programs
 that the runner excludes, one exact `.ys` basename per line.
 
+At startup, the runner prints the version and resolved executable path for each
+selected runtime. Native modes report Gloat and their compiler engine (`glj`
+for `glo`/`glop`, `lg` for `lgvm`/`lglvm`).
+
 ## Arguments
 
 - YAMLScript always runs first and provides the baseline output.
@@ -71,11 +75,12 @@ the YAMLScript process API; it does not use shell command strings for logic.
 The `make run` target accepts comparison switches as `bb=1`, `glj=1`,
 `jolt=1`, `glo=1`, `glop=1`, `lgvm=1`, and `lglvm=1`. The `glo` name selects
 a Gloat `-Eglj` binary, while `glop` adds `-Xprune`; interpreted Glojure remains
-`glj=1`. Native outputs are written to `glo/NAME`, `glop/NAME`, `lgvm/NAME`,
-and `lglvm/NAME`. Use `count=N`, `timeout=N`, and `head=N` for numeric limits,
-`rcd=NAME` to select an exact corpus filename, and `file=PATH` to run any local
-YAMLScript file. Set `show=1` to display captured output and `shuffle=1` to
-randomize task order. For example:
+`glj=1`. Babashka and Jolt translations are written to `bb/NAME.clj` and
+`jolt/NAME.clj`. Native outputs are written to `glo/NAME`, `glop/NAME`,
+`lgvm/NAME`, and `lglvm/NAME`. Use `count=N`, `timeout=N`, and `head=N` for
+numeric limits, `rcd=NAME` to select an exact corpus filename, and `file=PATH`
+to run any local YAMLScript file. Set `show=1` to display captured output and
+`shuffle=1` to randomize task order. For example:
 
 ```sh
 # Report only; hide captured output and errors

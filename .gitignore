@@ -1,9 +1,11 @@
 bitmap-write-a-ppm-file.ppm
 *.txt
 *.svg
+bb/
 docs/
 glo/
 glop/
+jolt/
 lgvm/
 lglvm/
 out

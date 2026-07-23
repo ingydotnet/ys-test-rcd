@@ -118,22 +118,47 @@ defn setup-tools(dialects):
 
   show-version 'ys': tools.ys
 
-  each dialect dialect-order:
-    when dialect.in?(dialects) && dialect.in?(interpreted):
+  each dialect qw(bb jolt):
+    when dialect.in?(dialects):
       show-version: dialect tools.$dialect
 
-  when dialects.some(\(_.in?(native-config))):
+  native-selected =:
+    dialects.some(\(_.in?(qw(glo glop lgvm lglvm))))
+  when native-selected:
     show-version 'gloat': tools.gloat
 
+  glj-selected =: +'glj'.in?(dialects)
+  glo-selected =: dialects.some(\(_.in?(qw(glo glop))))
+  glj =:
+    if glj-selected:
+      then: tools.glj
+      else:
+        when glo-selected:
+          gloat-tool: tools.gloat 'glj'
+  when glj:
+    show-version 'glj': glj
+
+  when dialects.some(\(_.in?(qw(lgvm lglvm)))):
+    lg =: gloat-tool(tools.gloat 'lg')
+    show-version 'lg': lg
+
   =>: tools
+
+defn gloat-tool(gloat name):
+  result =:
+    require-success:
+      command([gloat "--which=$name"])
+      "$gloat --which=$name failed"
+  trim: result.out
 
 defn show-version(dialect executable):
   result =:
     require-success:
       command([executable '--version'])
       "$executable --version failed"
-  version =: result.out:lines.0:words.$.replace(/^v/)
-  say: "$dialect v$version"
+  version =: re-find(/\d+\.\d+\.\d+/ result.out:lines.0)
+  path =: executable.replace("$(fs/cwd())/" '')
+  say: format('%-7s%-11s%s' dialect "v$version" path)
 
 defn select-programs(opts):
   if opts.file:
@@ -233,7 +258,7 @@ defn run-translated(dialect program baseline work opts tools):
 
   if compile-result.exit:zero?:
     then:
-      source =: "$work/$dialect.clj"
+      source =: translated-source(dialect program work)
       write source: compile-result.out
       result =: execute([tools.$dialect source] opts)
       finished =: +
@@ -248,6 +273,16 @@ defn run-translated(dialect program baseline work opts tools):
          :out ''
          :err error}
       merge: common failed
+
+defn translated-source(dialect program work):
+  persistent =: dialect.in?(qw(bb jolt))
+  dir =: persistent.if(dialect work)
+  name =:
+    persistent.if(
+      fs/basename(program).replace(/\.ys$/)
+      dialect)
+  fs/mkdir-p: dir
+  a: "$dir/$name.clj"
 
 defn run-native(dialect config program baseline opts tools):
   name =: fs/basename(program).replace(/\.ys$/)
