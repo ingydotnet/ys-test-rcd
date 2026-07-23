@@ -1,379 +1,385 @@
-#!/usr/bin/env bash
+#!/usr/bin/env ys-0
 
-set -euo pipefail
+defn main(*):
+  opts =: parse-options(ARGV)
+  tools =: setup-tools(opts.dialects)
+  programs =: select-programs(opts)
 
-count=999999 timeout=5 head=50
-rcd_name='*.ys'
-file_path=''
-ys=''
-bb=''
-glj=''
-jolt=''
-gloat=''
-run_bb=false
-run_glj=false
-run_jolt=false
-run_glo=false
-run_glop=false
-run_lgvm=false
-run_lglvm=false
-show=false
-hide=false
-selected=false
+  each [index program] programs.map-indexed(vector _):
+    label =: "$(index.++)) $(program-label(program opts))"
+    report-rule =: label.# * '='
+    say:
+    say: report-rule
+    say: label
+    say: report-rule
+    run-program: program opts tools
 
-main() (
-  local i label prog
-  local -a progs
+defaults =::
+  :count: 999999
+  :timeout: 5
+  :head: 50
+  :dialects:: \{}
+  :rcd:
+  :file:
+  :show: false
+  :hide: false
+  :shuffle: false
 
-  setup "$@"
-  i=1
-  if [[ -n $file_path ]]; then
-    [[ -f $file_path ]] || die "File not found: $file_path"
-    progs=("$file_path")
-  else
-    mapfile -t progs < <(find -L rcd/Task -name "$rcd_name" | "$shuffle")
-    ((${#progs[@]})) || die "No YAMLScript program matched '$rcd_name'"
-  fi
-  for prog in "${progs[@]}"; do
-    if [[ -n $file_path ]]; then
-      label=$prog
-    else
-      grep -qxF "${prog##*/}" skip && continue
-      label=https://github.com/acmeism/rosettacodedata/blob/main/${prog#rcd/}
-    fi
-    echo
-    line
-    echo "$i) $label"
-    line
-    run "$prog"
-    if ! $selected; then
-      [[ $i -lt $count ]] || break
-    fi
-    ((i++))
-  done
-)
+dialect-order =:: [bb, jolt, glj, glo, glop, lgvm, lglvm]
+interpreted =:: [bb, glj, jolt]
 
-run() (
-  local prog=$1 cc cmd enabled rc elapsed status work
-  local binary engine name output_dir prune
-  local baseline_rc baseline_time
-  local -a dialects=()
-  local -A compile_times=() errors=() outputs=() sizes=() statuses=() times=()
+native-config =::
+  glo::   +{:engine 'glj'   :dir 'glo'   :prune false}
+  glop::  +{:engine 'glj'   :dir 'glop'  :prune true}
+  lgvm::  +{:engine 'lgvm'  :dir 'lgvm'  :prune false}
+  lglvm:: +{:engine 'lglvm' :dir 'lglvm' :prune false}
 
-  work=$(mktemp -d)
-  trap 'rm -rf -- "$work"' EXIT
+proc-opts =: +{:out :string :err :string}
 
-  outputs[ys]=$work/ys.out
-  errors[ys]=$work/ys.err
-  if execute "$work/ys.out" "$work/ys.err" "$work/ys.time" \
-      "$ys" "$prog"; then
-    baseline_rc=0
-  else
-    baseline_rc=$?
-  fi
-  baseline_time=$(<"$work/ys.time")
-  case $baseline_rc in
-    0|141) status=baseline ;;
-    124) status='timed out' ;;
-    *) status=error ;;
-  esac
-  statuses[ys]=$status
-  times[ys]=$baseline_time
+defn parse-options(args):
+  opts =:
+    reduce _ defaults args:
+      fn(opts arg):
+        dialect-match =:
+          re-matches: /(bb|glj|jolt|glo|glop|lgvm|lglvm)=1/ arg
+        number-match =:
+          re-matches: /(count|timeout|head)=(\d+)/ arg
+        cond:
+          dialect-match:
+            dialect =: arg.split('=').0
+            opts: .update(:dialects conj dialect)
 
-  for cc in bb glj jolt; do
-    case $cc in
-      bb) enabled=$run_bb; cmd=$bb ;;
-      glj) enabled=$run_glj; cmd=$glj ;;
-      jolt) enabled=$run_jolt; cmd=$jolt ;;
-    esac
-    if "$enabled"; then
-      dialects+=("$cc")
-      compile_times[$cc]=''
-      outputs[$cc]=$work/$cc.out
-      errors[$cc]=$work/$cc.err
-      sizes[$cc]=''
-      if compile "$cc" "$prog" "$work/$cc.clj" \
-          "$work/$cc.err" "$work/$cc.time"; then
-        compile_times[$cc]=$(<"$work/$cc.time")
-        if execute "$work/$cc.out" "$work/$cc.err" "$work/$cc.time" \
-            "$cmd" "$work/$cc.clj"; then
-          rc=0
-        else
-          rc=$?
-        fi
-        elapsed=$(<"$work/$cc.time")
-        case $rc in
-          0|141)
-            if cmp -s "$work/ys.out" "$work/$cc.out"; then
-              status=same
-            else
-              status=different
-            fi
-            ;;
-          124) status='timed out' ;;
-          *) status=error ;;
-        esac
-      else
-        compile_times[$cc]=$(<"$work/$cc.time")
-        elapsed=''
-        status=error
-      fi
-      statuses[$cc]=$status
-      times[$cc]=$elapsed
-    fi
-  done
+          number-match:
+            name =: number-match.1
+            value =: number-match.2
+            opts: .assoc(K(name) I(value))
 
-  name=${prog##*/}
-  name=${name%.ys}
-  for cc in glo glop lgvm lglvm; do
-    case $cc in
-      glo)
-        enabled=$run_glo; engine=glj; output_dir=glo; prune=false
-        ;;
-      glop)
-        enabled=$run_glop; engine=glj; output_dir=glop; prune=true
-        ;;
-      lgvm)
-        enabled=$run_lgvm; engine=lgvm; output_dir=lgvm; prune=false
-        ;;
-      lglvm)
-        enabled=$run_lglvm; engine=lglvm; output_dir=lglvm; prune=false
-        ;;
-    esac
-    if "$enabled"; then
-      dialects+=("$cc")
-      compile_times[$cc]=''
-      outputs[$cc]=$work/$cc.out
-      errors[$cc]=$work/$cc.err
-      sizes[$cc]=''
-      binary=$output_dir/$name
-      if compile-native "$engine" "$prune" "$prog" "$binary" \
-          "$work/$cc.err" "$work/$cc.time"; then
-        compile_times[$cc]=$(<"$work/$cc.time")
-        sizes[$cc]=$(awk -v bytes="$(wc -c <"$binary")" \
-          'BEGIN {printf "%.2f", bytes / 1000000}')
-        if execute "$work/$cc.out" "$work/$cc.err" "$work/$cc.time" \
-            "./$binary"; then
-          rc=0
-        else
-          rc=$?
-        fi
-        elapsed=$(<"$work/$cc.time")
-        case $rc in
-          0|141)
-            if cmp -s "$work/ys.out" "$work/$cc.out"; then
-              status=same
-            else
-              status=different
-            fi
-            ;;
-          124) status='timed out' ;;
-          *) status=error ;;
-        esac
-      else
-        compile_times[$cc]=$(<"$work/$cc.time")
-        elapsed=''
-        status=error
-      fi
-      statuses[$cc]=$status
-      times[$cc]=$elapsed
-    fi
-  done
+          arg.starts?('rcd='):
+            value =: arg.subs(4)
+            when value:empty?:
+              die: 'rcd requires a filename'
+            opts: .assoc(:rcd value :show true)
 
-  if ((${#dialects[@]})); then
-    printf '%-7s %-10s %-10s %-10s %5s\n' \
-      dialect result runtime compile MB
-    report ys "${statuses[ys]}" "${times[ys]}" '' ''
-    for cc in "${dialects[@]}"; do
-      report "$cc" "${statuses[$cc]}" "${times[$cc]}" \
-        "${compile_times[$cc]}" "${sizes[$cc]}"
-    done
-  else
-    printf '%-7s %-10s %s\n' dialect result time
-    report ys "${statuses[ys]}" "${times[ys]}"
-  fi
+          arg.starts?('file='):
+            value =: arg.subs(5)
+            when value:empty?:
+              die: 'file requires a path'
+            opts: .assoc(:file value :show true)
 
-  if $show; then
-    show-output ys "${statuses[ys]}" "${outputs[ys]}" "${errors[ys]}"
-    for cc in "${dialects[@]}"; do
-      case ${statuses[$cc]} in
-        different|error)
-          show-output "$cc" "${statuses[$cc]}" \
-            "${outputs[$cc]}" "${errors[$cc]}"
-          ;;
-      esac
-    done
-  fi
-)
+          arg == 'show=1':
+            opts: .assoc(:show true)
 
-execute() {
-  local output=$1 error=$2 timing=$3
-  local TIMEFORMAT='%3R'
-  shift 3
+          arg == 'hide=1':
+            opts: .assoc(:hide true)
 
-  { time timeout --foreground "$timeout" "$@" 2>"$error" |
-      head -n"$head" >"$output"; } 2>"$timing"
-}
+          arg == 'shuffle=1':
+            opts: .assoc(:shuffle true)
 
-compile() {
-  local cc=$1 prog=$2 output=$3 error=$4 timing=$5
-  local TIMEFORMAT='%3R'
+          else:
+            die: "Unknown option: $arg"
 
-  { time "$ys" --to="$cc" "$prog" >"$output" 2>"$error"; } 2>"$timing"
-}
+  when opts.rcd && opts.file:
+    die: 'rcd and file cannot be used together'
 
-compile-native() {
-  local engine=$1 prune=$2 prog=$3 output=$4 error=$5 timing=$6
-  local TIMEFORMAT='%3R'
-  local -a opts=(-fq "-E$engine")
+  if opts.hide:
+    opts: .assoc(:show false)
+    else: opts
 
-  mkdir -p -- "${output%/*}"
-  if $prune; then
-    opts+=(-Xprune)
-  fi
-  { time "$gloat" "${opts[@]}" "$prog" -o "$output" \
-      >"$error" 2>&1; } 2>"$timing"
-}
+defn command(cmd):
+  start =: System/nanoTime()
+  result =: apply(sh proc-opts cmd)
+  elapsed =: (System/nanoTime() - start) / 1.0e9
+  result: .assoc(:time elapsed)
 
-report() {
-  local cc=$1 status=$2 elapsed=$3
-  local compile_elapsed=${4-} size=${5-}
-  local compile_display='' runtime_display=''
-  local compile_field runtime_field
-  local red=$'\e[31m' reset=$'\e[0m' yellow=$'\e[33m'
+defn require-success(result message):
+  when-not result.exit:zero?:
+    when result.err:
+      print: result.err
+    die: message
+  =>: result
 
-  if [[ -n $elapsed ]]; then
-    runtime_display=${elapsed}s
-  fi
-  if [[ -n $compile_elapsed ]]; then
-    compile_display=${compile_elapsed}s
-  fi
-  if (($# >= 5)); then
-    printf -v runtime_field '%-10s' "$runtime_display"
-    printf -v compile_field '%-10s' "$compile_display"
-  else
-    runtime_field=$runtime_display
-    compile_field=$compile_display
-  fi
-  if [[ -t 1 ]]; then
-    case $status in
-      error)
-        if [[ -n $runtime_display ]]; then
-          runtime_field=$red$runtime_field$reset
-        elif [[ -n $compile_display ]]; then
-          compile_field=$red$compile_field$reset
-        fi
-        ;;
-      'timed out')
-        runtime_field=$yellow$runtime_field$reset
-        ;;
-    esac
-  fi
-  if (($# >= 5)); then
-    printf '%-7s %-10s %s %s %5s\n' \
-      "$cc" "$status" "$runtime_field" "$compile_field" "$size"
-  else
-    printf '%-7s %-10s %s\n' "$cc" "$status" "$runtime_field"
-  fi
-}
+defn setup-tools(dialects):
+  require-success:
+    command(['make' '--no-print-directory' '--silent' 'deps'])
+    'make deps failed'
 
-show-output() {
-  local cc=$1 status=$2 output=$3 error=$4 shown=false
+  result =:
+    require-success:
+      command(['make' '--no-print-directory' '--silent' 'deps-env'])
+      'make deps-env failed'
 
-  printf '\n%s output (%s):\n' "$cc" "$status"
-  if [[ -s $output ]]; then
-    cat "$output"
-    shown=true
-  fi
-  if [[ $status == error && -s $error ]]; then
-    head -n"$head" "$error"
-    shown=true
-  fi
-  $shown || echo '(no output)'
-}
+  tools =:
+    reduce _ {} result.out:lines.remove(empty?):
+      fn(tools line):
+        parts =: line.split(/=/)
+        name =: parts.0
+        value =: parts.drop(1).join('=')
+        tools: .assoc(name value)
 
-line() (
-  c=${1:-=}
-  printf "%$(tput cols)s\n" | tr ' ' "$c"
-)
+  show-version 'ys': tools.ys
 
-setup() {
-  local arg cc cmd name value show_gloat=false
-  local rcd_selected=false
+  each dialect dialect-order:
+    when dialect.in?(dialects) && dialect.in?(interpreted):
+      show-version: dialect tools.$dialect
 
-  shuffle='sort'
-  for arg; do
-    case $arg in
-      --bb|--glj|--jolt|--glo|--glop|--lgvm|--lglvm)
-        declare -g "run_${arg#--}=true"
-        ;;
-      --count=*|--timeout=*|--head=*)
-        name=${arg#--}
-        name=${name%%=*}
-        value=${arg#*=}
-        [[ $value =~ ^[0-9]+$ ]] ||
-          die "--$name requires a non-negative integer"
-        declare -g "$name=$value"
-        ;;
-      --rcd=*)
-        rcd_name=${arg#*=}
-        [[ -n $rcd_name ]] || die '--rcd requires a filename'
-        rcd_selected=true
-        selected=true
-        show=true
-        ;;
-      --file=*)
-        file_path=${arg#*=}
-        [[ -n $file_path ]] || die '--file requires a path'
-        selected=true
-        show=true
-        ;;
-      --show) show=true ;;
-      --hide) hide=true ;;
-      --shuffle) shuffle='shuf' ;;
-      *) die "Unknown option: $arg" ;;
-    esac
-  done
-  if $rcd_selected && [[ -n $file_path ]]; then
-    die '--rcd and --file cannot be used together'
-  fi
-  if $selected; then
-    shuffle='sort'
-  fi
-  if $hide; then
-    show=false
-  fi
+  when dialects.some(\(_.in?(native-config))):
+    show-version 'gloat': tools.gloat
 
-  make --no-print-directory --silent deps
-  eval "$(make --no-print-directory --silent deps-env)"
+  =>: tools
 
-  show-version ys "$ys"
-  for cc in bb glj jolt glo glop lgvm lglvm; do
-    name=run_$cc
-    if "${!name}"; then
-      case $cc in
-        bb|glj|jolt)
-          cmd=${!cc}
-          show-version "$cc" "$cmd"
-          ;;
-        *) show_gloat=true ;;
-      esac
-    fi
-  done
-  if $show_gloat; then
-    show-version gloat "$gloat"
-  fi
-}
+defn show-version(dialect executable):
+  result =:
+    require-success:
+      command([executable '--version'])
+      "$executable --version failed"
+  version =: result.out:lines.0:words.$.replace(/^v/)
+  say: "$dialect v$version"
 
-show-version() {
-  local cc=$1 cmd=$2 version
+defn select-programs(opts):
+  if opts.file:
+    then:
+      when-not fs/f(opts.file):
+        die: "File not found: $(opts.file)"
+      V+: opts.file
+    else:
+      all =: fs/glob('rcd/Task/**/YAMLScript/*.ys')
+      matched =:
+        if opts.rcd:
+          all: .filter(\(fs/basename(_) == opts.rcd))
+          else: all
 
-  version=$("$cmd" --version)
-  version=${version%%$'\n'*}
-  version=${version##* }
-  printf '%s v%s\n' "$cc" "${version#v}"
-}
+      when matched:empty?:
+        name =: opts.rcd || '*.ys'
+        die: "No YAMLScript program matched '$name'"
 
-die() { printf '%s\n' Error: "$@" >&2; exit 1; }
+      skipped =: read('skip'):lines.remove(empty?):set
+      programs =:
+        matched.remove(\(has?(skipped fs/basename(_))))
+      ordered =:
+        if opts.shuffle && opts.rcd.!:
+          shuffle: programs
+          sort: programs
 
-main "$@"
+      if opts.rcd:
+        then: ordered
+        else: take(opts.count ordered)
+
+defn program-label(program opts):
+  if opts.file:
+    then: program
+    else:
+      path =: program.replace(/^rcd\//)
+      a: "https://github.com/acmeism/rosettacodedata/blob/main/$path"
+
+defn run-program(program opts tools):
+  work =: ".cache/ys-test-rcd/$random-uuid()"
+  fs/mkdir-p: work
+
+  try:
+    run-program-body: program opts tools work
+    finally:
+      fs/rm-r: work
+
+defn run-program-body(program opts tools work):
+  baseline =: run-baseline(program opts tools)
+  dialects =: dialect-order.filter(opts.dialects)
+  results =:
+    dialects.mapv(\(
+      run-dialect(_ program baseline work opts tools)))
+
+  print-report: baseline results
+  when opts.show:
+    show-results: baseline results opts
+
+defn run-baseline(program opts tools):
+  result =: execute([tools.ys program] opts)
+  status =:
+    case result.exit:
+      0: 'baseline'
+      141: 'baseline'
+      124: 'timed out'
+      else: 'error'
+  meta =: +{:dialect 'ys' :status status}
+  times =: +
+    {:runtime result.time
+     :compile nil
+     :size nil}
+  merge: result meta times
+
+defn execute(cmd opts):
+  command-line =: +
+    ['timeout' '--foreground' opts.timeout:S] + cmd
+  result =: command(command-line)
+  result:
+    .update(:out head-text opts.head)
+    .update(:err head-text opts.head)
+
+defn head-text(text limit):
+  text.split(/(?<=\n)/).take(limit):join
+
+defn run-dialect(dialect program baseline work opts tools):
+  config =: native-config.$dialect
+  if config:
+    run-native: dialect config program baseline opts tools
+    run-translated: dialect program baseline work opts tools
+
+defn run-translated(dialect program baseline work opts tools):
+  compile-result =:
+    command([tools.ys "--to=$dialect" program])
+  common =: +
+    {:dialect dialect
+     :compile compile-result.time
+     :size nil}
+
+  if compile-result.exit:zero?:
+    then:
+      source =: "$work/$dialect.clj"
+      write source: compile-result.out
+      result =: execute([tools.$dialect source] opts)
+      finished =: +
+        {:runtime result.time
+         :status compare-status(baseline result)}
+      merge: common result finished
+    else:
+      error =: head-text(compile-result.err opts.head)
+      failed =: +
+        {:status 'error'
+         :runtime nil
+         :out ''
+         :err error}
+      merge: common failed
+
+defn run-native(dialect config program baseline opts tools):
+  name =: fs/basename(program).replace(/\.ys$/)
+  binary =: "$(config.dir)/$name"
+  fs/mkdir-p: config.dir
+
+  prune-args =: config.prune.if(['-Xprune'] [])
+  args =: +
+    [tools.gloat '-fq' "-E$(config.engine)"] +
+      prune-args +
+      [program '-o' binary]
+
+  compile-result =: command(args)
+  common =: +
+    {:dialect dialect
+     :compile compile-result.time}
+
+  if compile-result.exit:zero?:
+    then:
+      result =: execute([fs/abs(binary)] opts)
+      finished =: +
+        {:runtime result.time
+         :size binary-size(binary)
+         :status compare-status(baseline result)}
+      merge: common result finished
+    else:
+      error =: compile-result.out + compile-result.err
+      failed =: +
+        {:status 'error'
+         :runtime nil
+         :size nil
+         :out ''
+         :err head-text(error opts.head)}
+      merge: common failed
+
+defn binary-size(binary):
+  result =:
+    require-success:
+      command(['wc' '-c' binary])
+      "Could not measure $binary"
+  bytes =: result.out:trim:words.0:I
+  format '%.2f': bytes / 1000000.0
+
+defn compare-status(baseline result):
+  case result.exit:
+    0: equality-status(baseline result)
+    141: equality-status(baseline result)
+    124: 'timed out'
+    else: 'error'
+
+defn equality-status(baseline result):
+  if baseline.out == result.out: +
+    'same'
+    'different'
+
+defn print-report(baseline results):
+  if results:seq:
+    then:
+      say:
+        format '%-7s %-10s %-10s %-10s %5s': +
+          'dialect' 'result' 'runtime' 'compile' 'MB'
+      report: baseline true
+      each result results:
+        report: result true
+    else:
+      say:
+        format '%-7s %-10s %s': +
+          'dialect' 'result' 'time'
+      report: baseline false
+
+defn report(result compiled):
+  runtime =: format-time(result.runtime)
+  compile =: format-time(result.compile)
+  runtime-field =: compiled.if(format('%-10s' runtime) runtime)
+  compile-field =: compiled.if(format('%-10s' compile) compile)
+  tty =: some?(System/console())
+  esc =: char(27)
+
+  fields =:
+    cond:
+      tty && (result.status == 'error') && runtime:seq:
+        +[str(esc '[31m' runtime-field esc '[0m') compile-field]
+
+      tty && (result.status == 'error') && compile:seq:
+        +[runtime-field str(esc '[31m' compile-field esc '[0m')]
+
+      tty && (result.status == 'timed out'):
+        +[str(esc '[33m' runtime-field esc '[0m') compile-field]
+
+      else:
+        +[runtime-field compile-field]
+
+  runtime-field =: fields.0
+  compile-field =: fields.1
+
+  if compiled:
+    say:
+      format '%-7s %-10s %s %s %5s':
+        result.dialect
+        result.status
+        runtime-field
+        compile-field
+        (result.size || '')
+    else:
+      say:
+        format '%-7s %-10s %s':
+          result.dialect
+          result.status
+          runtime-field
+
+defn format-time(value):
+  if value:nil?:
+    then: ''
+    else: "$format('%.3f' value)s"
+
+defn show-results(baseline results opts):
+  show-output: baseline opts
+  each result results:
+    when result.status.in?(\{'different' 'error'}):
+      show-output: result opts
+
+defn show-output(result opts):
+  say:
+  say: "$(result.dialect) output ($(result.status)):"
+  output =: result.out
+  error =:
+    (result.status == 'error').when(result.err)
+  shown =: output:seq || error:seq
+
+  when output:seq:
+    print: output
+  when error:seq:
+    print: error
+  when-not shown:
+    say: '(no output)'

@@ -19,13 +19,11 @@ MAKES-REALCLEAN := glo glop lgvm lglvm
 MAKES-DISTCLEAN += rcd
 
 RUN-OPTS := $(strip \
-  $(foreach name,bb glj jolt glo glop lgvm lglvm,$(if $(filter 1,$($(name))),--$(name))) \
-  $(foreach name,count timeout head,$(if $($(name)),--$(name)=$($(name)))) \
-  $(if $(rcd),"--rcd=$(rcd)") \
-  $(if $(file),"--file=$(file)") \
-  $(if $(filter 1,$(show)),--show) \
-  $(if $(filter 1,$(hide)),--hide) \
-  $(if $(filter 1,$(shuffle)),--shuffle))
+  $(foreach name,bb glj jolt glo glop lgvm lglvm,$(if $(filter 1,$($(name))),$(name)=1)) \
+  $(foreach name,count timeout head,$(if $($(name)),$(name)=$($(name)))) \
+  $(if $(rcd),"rcd=$(rcd)") \
+  $(if $(file),"file=$(file)") \
+  $(foreach name,show hide shuffle,$(if $(filter 1,$($(name))),$(name)=1)))
 
 default:: deps
 
@@ -38,7 +36,7 @@ run: deps
 	@./ys-test-rcd $(RUN-OPTS)
 
 deps-env:
-	@printf 'ys=%q\nbb=%q\nglj=%q\njolt=%q\ngloat=%q\n' \
+	@printf 'ys=%s\nbb=%s\nglj=%s\njolt=%s\ngloat=%s\n' \
 	  '$(YS)' '$(BB)' '$(GLJ)' '$(JOLT)' '$(GLOAT)'
 
 rcd:

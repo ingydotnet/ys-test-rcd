@@ -1,6 +1,6 @@
 # YAMLScript Rosetta Code Tester
 
-`ys-test-rcd` runs YAMLScript examples from the
+`ys-test-rcd` is a YAMLScript runner for examples from the
 [Rosetta Code Data](https://github.com/acmeism/RosettaCodeData) corpus. It can
 execute each example directly with YAMLScript or translate it to Clojure and
 run it with Babashka, Glojure, or Jolt. It can also use Gloat to compile native
@@ -32,19 +32,22 @@ Babashka, Glojure, Jolt, and Gloat under `.cache/local/`. These files and other
 test outputs are ignored by Git. The tracked `skip` file lists corpus programs
 that the runner excludes, one exact `.ys` basename per line.
 
-## Options
+## Arguments
 
 - YAMLScript always runs first and provides the baseline output.
-- `--bb`, `--glj`, and `--jolt` select comparison dialects.
-- `--glo`, `--glop`, `--lgvm`, and `--lglvm` select Gloat native modes.
-- `--count=N` limits the number of examples (default: `999999`).
-- `--timeout=N` limits each run to N seconds (default: `5`).
-- `--head=N` limits captured output to N lines (default: `50`).
-- `--rcd=NAME` runs only corpus files with that exact filename.
-- `--file=PATH` runs one YAMLScript file at any local path.
-- `--show` displays captured baseline and relevant dialect output.
-- `--hide` suppresses captured output, overriding explicit selection or `--show`.
-- `--shuffle` randomizes example order; otherwise tasks are sorted.
+- `bb=1`, `glj=1`, and `jolt=1` select comparison dialects.
+- `glo=1`, `glop=1`, `lgvm=1`, and `lglvm=1` select native modes.
+- `count=N` limits the number of examples (default: `999999`).
+- `timeout=N` limits each run to N seconds (default: `5`).
+- `head=N` limits captured output to N lines (default: `50`).
+- `rcd=NAME` runs only corpus files with that exact filename.
+- `file=PATH` runs one YAMLScript file at any local path.
+- `show=1` displays captured baseline and relevant dialect output.
+- `hide=1` suppresses output, overriding selection or `show=1`.
+- `shuffle=1` randomizes examples; otherwise tasks are sorted.
+
+These arguments work with both `make run` and direct execution, for example
+`./ys-test-rcd bb=1 count=5`.
 
 Each comparison reports `same`, `different`, `timed out`, or `error`. A
 baseline-only report shows elapsed time. When any comparison strategy is
@@ -60,6 +63,10 @@ These explicit selectors ignore `count=N` and `shuffle=1`; exact corpus-name
 matches remain sorted. Use `hide=1` to suppress their output; it takes
 precedence over `show=1`. On a terminal, error times are shown in red and
 timeout times in yellow; redirected output contains no ANSI color codes.
+
+The runner implements selection, comparison, timing, and reporting in
+YAMLScript. External tools are launched directly as argument vectors through
+the YAMLScript process API; it does not use shell command strings for logic.
 
 The `make run` target accepts comparison switches as `bb=1`, `glj=1`,
 `jolt=1`, `glo=1`, `glop=1`, `lgvm=1`, and `lglvm=1`. The `glo` name selects
@@ -97,10 +104,10 @@ make deps
 
 Use `make rcd` or `make tools` to provision only that dependency group.
 
-Check shell syntax and run a focused smoke test before submitting changes:
+Compile the YAMLScript source and run a focused smoke test before submitting:
 
 ```sh
-bash -n ys-test-rcd
+.cache/local/bin/ys -c ys-test-rcd >/dev/null
 make run count=3 timeout=5 head=20
 ```
 
