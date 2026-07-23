@@ -41,23 +41,33 @@ that the runner excludes.
 - `--timeout=N` limits each run to N seconds (default: `5`).
 - `--head=N` limits captured output to N lines (default: `50`).
 - `--prog=NAME` runs only YAMLScript files with that exact filename.
+- `--show` displays captured baseline and relevant dialect output.
 - `--shuffle` randomizes example order; otherwise tasks are sorted.
 
 Each comparison reports `same`, `different`, `timed out`, or `error`, followed
-by the dialect's elapsed execution time. Output equality is based on the lines
-captured within the `head` limit. For each task, the complete report appears
-first, followed by the YAMLScript baseline output. Dialect output is shown only
-when it differs from the baseline or the dialect errors.
+by the dialect's elapsed execution time. Compilation time is excluded; if
+compilation fails, the time column is blank because the dialect never ran.
+Output equality is based on the lines captured within the `head` limit. Broad
+runs hide captured output and error details by default. Use `show=1` to display
+the YAMLScript baseline followed by output from dialects that differ or error.
+Selecting `prog=NAME` enables this detailed output automatically.
 
 The `make run` target accepts comparison switches as `bb=1`, `glj=1`,
 `jolt=1`, `glo=1`, `lgvm=1`, and `lglvm=1`. The `glo` name distinguishes a
 Gloat `-Eglj` binary from interpreted `glj=1`. Native outputs are written to
 `glj/NAME`, `lgvm/NAME`, and `lglvm/NAME`. Use `count=N`, `timeout=N`, and
 `head=N` for numeric limits, and `prog=NAME` to select an exact filename. Set
-`shuffle=1` to randomize task order. For example:
+`show=1` to display captured output and `shuffle=1` to randomize task order.
+For example:
 
 ```sh
+# Report only; hide captured output and errors
 make run bb=1 count=10 shuffle=1 timeout=10
+
+# Show baseline output plus differing or failed dialect output
+make run bb=1 show=1 count=10
+
+# Selecting one program enables detailed output automatically
 make run prog=levenshtein-distance.ys
 ```
 

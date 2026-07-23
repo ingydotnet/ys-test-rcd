@@ -15,6 +15,7 @@ run_jolt=false
 run_glo=false
 run_lgvm=false
 run_lglvm=false
+show=false
 
 main() (
   local i prog
@@ -93,7 +94,7 @@ run() (
           *) status=error ;;
         esac
       else
-        elapsed=$(<"$work/$cc.time")
+        elapsed=''
         status=error
       fi
       statuses[$cc]=$status
@@ -135,7 +136,7 @@ run() (
           *) status=error ;;
         esac
       else
-        elapsed=$(<"$work/$cc.time")
+        elapsed=''
         status=error
       fi
       statuses[$cc]=$status
@@ -149,15 +150,17 @@ run() (
     report "$cc" "${statuses[$cc]}" "${times[$cc]}"
   done
 
-  show-output ys "${statuses[ys]}" "${outputs[ys]}" "${errors[ys]}"
-  for cc in "${dialects[@]}"; do
-    case ${statuses[$cc]} in
-      different|error)
-        show-output "$cc" "${statuses[$cc]}" \
-          "${outputs[$cc]}" "${errors[$cc]}"
-        ;;
-    esac
-  done
+  if $show; then
+    show-output ys "${statuses[ys]}" "${outputs[ys]}" "${errors[ys]}"
+    for cc in "${dialects[@]}"; do
+      case ${statuses[$cc]} in
+        different|error)
+          show-output "$cc" "${statuses[$cc]}" \
+            "${outputs[$cc]}" "${errors[$cc]}"
+          ;;
+      esac
+    done
+  fi
 )
 
 execute() {
@@ -186,9 +189,12 @@ compile-native() {
 }
 
 report() {
-  local cc=$1 status=$2 elapsed=$3
+  local cc=$1 status=$2 elapsed=$3 display=''
 
-  printf '%-7s %-10s %ss\n' "$cc" "$status" "$elapsed"
+  if [[ -n $elapsed ]]; then
+    display=${elapsed}s
+  fi
+  printf '%-7s %-10s %s\n' "$cc" "$status" "$display"
 }
 
 show-output() {
@@ -222,6 +228,10 @@ setup() {
   done
   if [[ $* =~ --prog=([^[:space:]]+) ]]; then
     program=${BASH_REMATCH[1]}
+    show=true
+  fi
+  if [[ $* == *--show* ]]; then
+    show=true
   fi
 
   make --no-print-directory --silent deps
@@ -241,7 +251,9 @@ setup() {
       esac
     fi
   done
-  $show_gloat && show-version gloat "$gloat"
+  if $show_gloat; then
+    show-version gloat "$gloat"
+  fi
 }
 
 show-version() {

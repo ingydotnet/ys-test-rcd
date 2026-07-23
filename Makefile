@@ -19,6 +19,7 @@ RUN-OPTS := $(strip \
   $(foreach name,bb glj jolt glo lgvm lglvm,$(if $(filter 1,$($(name))),--$(name))) \
   $(foreach name,count timeout head,$(if $($(name)),--$(name)=$($(name)))) \
   $(if $(prog),--prog=$(prog)) \
+  $(if $(filter 1,$(show)),--show) \
   $(if $(filter 1,$(shuffle)),--shuffle))
 
 default:: deps
