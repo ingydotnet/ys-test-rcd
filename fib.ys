@@ -1,0 +1,19 @@
+!ys-0
+
+=>: !clj |
+  (ns fib.core)
+
+  (defn fib [n]
+    (if (< n 2)
+      n
+      (+ (fib (- n 1)) (fib (- n 2)))))
+
+  (defn -main [] (println (fib 32)))
+
+  (when
+    (or
+      (resolve 'VERSION)
+      (System/getProperty "babashka.version")
+      (resolve '*glojure-version*)
+      (resolve '*jolt-version*))
+    (-main))
