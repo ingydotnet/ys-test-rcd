@@ -113,7 +113,7 @@ run() (
   for cc in glo glop lgvm lglvm; do
     case $cc in
       glo)
-        enabled=$run_glo; engine=glj; output_dir=glj; prune=false
+        enabled=$run_glo; engine=glj; output_dir=glo; prune=false
         ;;
       glop)
         enabled=$run_glop; engine=glj; output_dir=glop; prune=true
@@ -224,6 +224,8 @@ report() {
   local cc=$1 status=$2 elapsed=$3
   local compile_elapsed=${4-} size=${5-}
   local compile_display='' runtime_display=''
+  local compile_field runtime_field
+  local red=$'\e[31m' reset=$'\e[0m' yellow=$'\e[33m'
 
   if [[ -n $elapsed ]]; then
     runtime_display=${elapsed}s
@@ -232,10 +234,31 @@ report() {
     compile_display=${compile_elapsed}s
   fi
   if (($# >= 5)); then
-    printf '%-7s %-10s %-10s %-10s %s\n' \
-      "$cc" "$status" "$runtime_display" "$compile_display" "$size"
+    printf -v runtime_field '%-10s' "$runtime_display"
+    printf -v compile_field '%-10s' "$compile_display"
   else
-    printf '%-7s %-10s %s\n' "$cc" "$status" "$runtime_display"
+    runtime_field=$runtime_display
+    compile_field=$compile_display
+  fi
+  if [[ -t 1 ]]; then
+    case $status in
+      error)
+        if [[ -n $runtime_display ]]; then
+          runtime_field=$red$runtime_field$reset
+        elif [[ -n $compile_display ]]; then
+          compile_field=$red$compile_field$reset
+        fi
+        ;;
+      'timed out')
+        runtime_field=$yellow$runtime_field$reset
+        ;;
+    esac
+  fi
+  if (($# >= 5)); then
+    printf '%-7s %-10s %s %s %s\n' \
+      "$cc" "$status" "$runtime_field" "$compile_field" "$size"
+  else
+    printf '%-7s %-10s %s\n' "$cc" "$status" "$runtime_field"
   fi
 }
 

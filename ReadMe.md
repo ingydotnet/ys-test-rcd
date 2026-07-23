@@ -53,12 +53,14 @@ never ran, while the failed compilation duration remains visible. Output
 equality is based on the lines captured within the `head` limit. Broad runs
 hide captured output and error details by default. Use `show=1` to display the
 YAMLScript baseline followed by output from dialects that differ or error.
-Selecting `prog=NAME` enables this detailed output automatically.
+Selecting `prog=NAME` enables this detailed output automatically. On a
+terminal, error times are shown in red and timeout times in yellow; redirected
+output contains no ANSI color codes.
 
 The `make run` target accepts comparison switches as `bb=1`, `glj=1`,
 `jolt=1`, `glo=1`, `glop=1`, `lgvm=1`, and `lglvm=1`. The `glo` name selects
 a Gloat `-Eglj` binary, while `glop` adds `-Xprune`; interpreted Glojure remains
-`glj=1`. Native outputs are written to `glj/NAME`, `glop/NAME`, `lgvm/NAME`,
+`glj=1`. Native outputs are written to `glo/NAME`, `glop/NAME`, `lgvm/NAME`,
 and `lglvm/NAME`. Use `count=N`, `timeout=N`, and `head=N` for numeric limits,
 and `prog=NAME` to select an exact filename. Set `show=1` to display captured
 output and `shuffle=1` to randomize task order. For example:
@@ -94,9 +96,9 @@ make run count=3 timeout=5 head=20
 Cleanup is tiered so expensive downloads can be retained:
 
 ```sh
-make clean      # Remove generated test outputs; keep rcd/ and .cache/
-make realclean  # Also remove rcd/
-make distclean  # Also remove the Makes .cache/
+make clean      # Remove test outputs; keep binaries, rcd/, and .cache/
+make realclean  # Also remove native binaries; keep rcd/ and .cache/
+make distclean  # Additionally remove rcd/ and the Makes .cache/
 ```
 
 Rosetta Code samples are third-party programs. Use a disposable environment

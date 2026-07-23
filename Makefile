@@ -12,8 +12,11 @@ include $M/jolt.mk
 include $M/gloat.mk
 include $M/clean.mk
 
-MAKES-CLEAN := $(wildcard $(filter-out rcd/,$(shell cat .gitignore)))
-MAKES-REALCLEAN := rcd
+MAKES-CLEAN := $(wildcard $(filter-out \
+  rcd/ glo/ glop/ lgvm/ lglvm/, \
+  $(shell cat .gitignore)))
+MAKES-REALCLEAN := glo glop lgvm lglvm
+MAKES-DISTCLEAN += rcd
 
 RUN-OPTS := $(strip \
   $(foreach name,bb glj jolt glo glop lgvm lglvm,$(if $(filter 1,$($(name))),--$(name))) \
