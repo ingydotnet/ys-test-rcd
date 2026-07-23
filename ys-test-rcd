@@ -3,7 +3,8 @@
 set -euo pipefail
 
 count=999999 timeout=5 head=50
-program='*.ys'
+rcd_name='*.ys'
+file_path=''
 ys=''
 bb=''
 glj=''
@@ -17,23 +18,37 @@ run_glop=false
 run_lgvm=false
 run_lglvm=false
 show=false
+hide=false
+selected=false
 
 main() (
-  local i prog
+  local i label prog
   local -a progs
 
   setup "$@"
   i=1
-  mapfile -t progs < <(find -L rcd/Task -name "$program" | "$shuffle")
-  ((${#progs[@]})) || die "No YAMLScript program matched '$program'"
+  if [[ -n $file_path ]]; then
+    [[ -f $file_path ]] || die "File not found: $file_path"
+    progs=("$file_path")
+  else
+    mapfile -t progs < <(find -L rcd/Task -name "$rcd_name" | "$shuffle")
+    ((${#progs[@]})) || die "No YAMLScript program matched '$rcd_name'"
+  fi
   for prog in "${progs[@]}"; do
-    grep -qF "${prog#rcd/Task/}" skip && continue
+    if [[ -n $file_path ]]; then
+      label=$prog
+    else
+      grep -qF "${prog#rcd/Task/}" skip && continue
+      label=https://github.com/acmeism/rosettacodedata/blob/main/${prog#rcd/}
+    fi
     echo
     line
-    echo "$i) https://github.com/acmeism/rosettacodedata/blob/main/${prog#rcd/}"
+    echo "$i) $label"
     line
     run "$prog"
-    [[ $i -lt $count ]] || break
+    if ! $selected; then
+      [[ $i -lt $count ]] || break
+    fi
     ((i++))
   done
 )
@@ -166,7 +181,7 @@ run() (
   done
 
   if ((${#dialects[@]})); then
-    printf '%-7s %-10s %-10s %-10s %s\n' \
+    printf '%-7s %-10s %-10s %-10s %5s\n' \
       dialect result runtime compile MB
     report ys "${statuses[ys]}" "${times[ys]}" '' ''
     for cc in "${dialects[@]}"; do
@@ -255,7 +270,7 @@ report() {
     esac
   fi
   if (($# >= 5)); then
-    printf '%-7s %-10s %s %s %s\n' \
+    printf '%-7s %-10s %s %s %5s\n' \
       "$cc" "$status" "$runtime_field" "$compile_field" "$size"
   else
     printf '%-7s %-10s %s\n' "$cc" "$status" "$runtime_field"
@@ -283,20 +298,50 @@ line() (
 )
 
 setup() {
-  local cc cmd show_gloat=false
+  local arg cc cmd name value show_gloat=false
+  local rcd_selected=false
 
-  shuffle=$([[ $* == *--shuffle* ]] && echo shuf || echo sort)
-
-  for name in count timeout head; do
-    [[ $* =~ --$name=([0-9]+) ]] &&
-      declare -g "$name=${BASH_REMATCH[1]}"
+  shuffle='sort'
+  for arg; do
+    case $arg in
+      --bb|--glj|--jolt|--glo|--glop|--lgvm|--lglvm)
+        declare -g "run_${arg#--}=true"
+        ;;
+      --count=*|--timeout=*|--head=*)
+        name=${arg#--}
+        name=${name%%=*}
+        value=${arg#*=}
+        [[ $value =~ ^[0-9]+$ ]] ||
+          die "--$name requires a non-negative integer"
+        declare -g "$name=$value"
+        ;;
+      --rcd=*)
+        rcd_name=${arg#*=}
+        [[ -n $rcd_name ]] || die '--rcd requires a filename'
+        rcd_selected=true
+        selected=true
+        show=true
+        ;;
+      --file=*)
+        file_path=${arg#*=}
+        [[ -n $file_path ]] || die '--file requires a path'
+        selected=true
+        show=true
+        ;;
+      --show) show=true ;;
+      --hide) hide=true ;;
+      --shuffle) shuffle='shuf' ;;
+      *) die "Unknown option: $arg" ;;
+    esac
   done
-  if [[ $* =~ --prog=([^[:space:]]+) ]]; then
-    program=${BASH_REMATCH[1]}
-    show=true
+  if $rcd_selected && [[ -n $file_path ]]; then
+    die '--rcd and --file cannot be used together'
   fi
-  if [[ $* == *--show* ]]; then
-    show=true
+  if $selected; then
+    shuffle='sort'
+  fi
+  if $hide; then
+    show=false
   fi
 
   make --no-print-directory --silent deps
@@ -304,9 +349,8 @@ setup() {
 
   show-version ys "$ys"
   for cc in bb glj jolt glo glop lgvm lglvm; do
-    declare -g "run_$cc=false"
-    if [[ $* == *--$cc* ]]; then
-      declare -g "run_$cc=true"
+    name=run_$cc
+    if "${!name}"; then
       case $cc in
         bb|glj|jolt)
           cmd=${!cc}
