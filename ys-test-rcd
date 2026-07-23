@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+count=999999 timeout=5 head=50
+program='*.ys'
+ys=''
+bb=''
+glj=''
+jolt=''
+run_bb=false
+run_glj=false
+run_jolt=false
+
+main() (
+  local i prog
+  local -a progs
+
+  setup "$@"
+  i=1
+  mapfile -t progs < <(find -L rcd/Task -name "$program" | "$shuffle")
+  ((${#progs[@]})) || die "No YAMLScript program matched '$program'"
+  for prog in "${progs[@]}"; do
+    grep -qF "${prog#rcd/Task/}" skip && continue
+    line
+    echo "$i) https://github.com/acmeism/rosettacodedata/blob/main/${prog#rcd/}"
+    line
+    run "$prog"
+    [[ $i -lt $count ]] || break
+    ((i++))
+  done
+)
+
+run() (
+  local prog=$1 cc cmd enabled rc elapsed status work
+  local baseline_rc baseline_time
+  local -a dialects=()
+  local -A errors=() outputs=() statuses=() times=()
+
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+
+  outputs[ys]=$work/ys.out
+  errors[ys]=$work/ys.err
+  if execute "$work/ys.out" "$work/ys.err" "$work/ys.time" \
+      "$ys" "$prog"; then
+    baseline_rc=0
+  else
+    baseline_rc=$?
+  fi
+  baseline_time=$(<"$work/ys.time")
+  case $baseline_rc in
+    0|141) status=baseline ;;
+    124) status='timed out' ;;
+    *) status=error ;;
+  esac
+  statuses[ys]=$status
+  times[ys]=$baseline_time
+
+  for cc in bb glj jolt; do
+    case $cc in
+      bb) enabled=$run_bb; cmd=$bb ;;
+      glj) enabled=$run_glj; cmd=$glj ;;
+      jolt) enabled=$run_jolt; cmd=$jolt ;;
+    esac
+    if "$enabled"; then
+      dialects+=("$cc")
+      outputs[$cc]=$work/$cc.out
+      errors[$cc]=$work/$cc.err
+      if compile "$cc" "$prog" "$work/$cc.clj" \
+          "$work/$cc.err" "$work/$cc.time"; then
+        if execute "$work/$cc.out" "$work/$cc.err" "$work/$cc.time" \
+            "$cmd" "$work/$cc.clj"; then
+          rc=0
+        else
+          rc=$?
+        fi
+        elapsed=$(<"$work/$cc.time")
+        case $rc in
+          0|141)
+            if cmp -s "$work/ys.out" "$work/$cc.out"; then
+              status=same
+            else
+              status=different
+            fi
+            ;;
+          124) status='timed out' ;;
+          *) status=error ;;
+        esac
+      else
+        elapsed=$(<"$work/$cc.time")
+        status=error
+      fi
+      statuses[$cc]=$status
+      times[$cc]=$elapsed
+    fi
+  done
+
+  printf '%-7s %-10s %s\n' dialect result time
+  report ys "${statuses[ys]}" "${times[ys]}"
+  for cc in "${dialects[@]}"; do
+    report "$cc" "${statuses[$cc]}" "${times[$cc]}"
+  done
+
+  show-output ys "${statuses[ys]}" "${outputs[ys]}" "${errors[ys]}"
+  for cc in "${dialects[@]}"; do
+    case ${statuses[$cc]} in
+      different|error)
+        show-output "$cc" "${statuses[$cc]}" \
+          "${outputs[$cc]}" "${errors[$cc]}"
+        ;;
+    esac
+  done
+)
+
+execute() {
+  local output=$1 error=$2 timing=$3
+  local TIMEFORMAT='%3R'
+  shift 3
+
+  { time timeout --foreground "$timeout" "$@" 2>"$error" |
+      head -n"$head" >"$output"; } 2>"$timing"
+}
+
+compile() {
+  local cc=$1 prog=$2 output=$3 error=$4 timing=$5
+  local TIMEFORMAT='%3R'
+
+  { time "$ys" --to="$cc" "$prog" >"$output" 2>"$error"; } 2>"$timing"
+}
+
+report() {
+  local cc=$1 status=$2 elapsed=$3
+
+  printf '%-7s %-10s %ss\n' "$cc" "$status" "$elapsed"
+}
+
+show-output() {
+  local cc=$1 status=$2 output=$3 error=$4 shown=false
+
+  printf '\n%s output (%s):\n' "$cc" "$status"
+  if [[ -s $output ]]; then
+    cat "$output"
+    shown=true
+  fi
+  if [[ $status == error && -s $error ]]; then
+    head -n"$head" "$error"
+    shown=true
+  fi
+  $shown || echo '(no output)'
+}
+
+line() (
+  c=${1:-=}
+  printf "%$(tput cols)s\n" | tr ' ' "$c"
+)
+
+setup() {
+  local cc cmd
+
+  shuffle=$([[ $* == *--shuffle* ]] && echo shuf || echo sort)
+
+  for name in count timeout head; do
+    [[ $* =~ --$name=([0-9]+) ]] &&
+      declare -g "$name=${BASH_REMATCH[1]}"
+  done
+  if [[ $* =~ --prog=([^[:space:]]+) ]]; then
+    program=${BASH_REMATCH[1]}
+  fi
+
+  make --no-print-directory --silent deps
+  eval "$(make --no-print-directory --silent deps-env)"
+
+  show-version ys "$ys"
+  for cc in bb glj jolt; do
+    declare -g "run_$cc=false"
+    if [[ $* == *--$cc* ]]; then
+      declare -g "run_$cc=true"
+      cmd=${!cc}
+      show-version "$cc" "$cmd"
+    fi
+  done
+}
+
+show-version() {
+  local cc=$1 cmd=$2 version
+
+  version=$("$cmd" --version)
+  version=${version##* }
+  printf '%s v%s\n' "$cc" "${version#v}"
+}
+
+die() { printf '%s\n' Error: "$@" >&2; exit 1; }
+
+main "$@"
