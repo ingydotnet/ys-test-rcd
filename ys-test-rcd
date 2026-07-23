@@ -38,7 +38,7 @@ main() (
     if [[ -n $file_path ]]; then
       label=$prog
     else
-      grep -qF "${prog#rcd/Task/}" skip && continue
+      grep -qxF "${prog##*/}" skip && continue
       label=https://github.com/acmeism/rosettacodedata/blob/main/${prog#rcd/}
     fi
     echo

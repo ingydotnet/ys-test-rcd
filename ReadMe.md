@@ -30,7 +30,7 @@ The first run calls `make deps`. This downloads a shallow copy of the Rosetta
 Code corpus into `rcd/` and installs versioned local copies of YAMLScript,
 Babashka, Glojure, Jolt, and Gloat under `.cache/local/`. These files and other
 test outputs are ignored by Git. The tracked `skip` file lists corpus programs
-that the runner excludes.
+that the runner excludes, one exact `.ys` basename per line.
 
 ## Options
 
